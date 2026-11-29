@@ -8,8 +8,8 @@ import CnLocale from '../locales/cn.yaml'
 // https://vitejs.dev/guide/features.html#glob-import
 export const i18n = createI18n({
   legacy: false,
-  locale: 'cn',
-  fallbackLocale: 'en',
+  locale: '',
+  fallbackLocale: '',
   messages: {},
 })
 
@@ -23,13 +23,13 @@ export const availableLocales = Object.keys(localesMap)
 const loadedLanguages: string[] = []
 
 export function toggleLanguage() {
-  const currentLang = localStorage.getItem('lang') || 'cn'
-  const newLang = currentLang === 'cn' ? 'en' : 'cn'
+  const currentLang = localStorage.getItem('lang') || 'en'
+  const newLang = currentLang === 'en' ? 'cn' : 'en'
   loadLanguageAsync(newLang)
 }
 
 export function getCurrentLanguage() {
-  return localStorage.getItem('lang') || 'cn'
+  return localStorage.getItem('lang') || 'en'
 }
 
 function setI18nLanguage(lang: Locale) {

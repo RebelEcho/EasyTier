@@ -1,3 +1,3 @@
 window.apiMeta = {
-    api_host: "https://api.rebelecho.vip"
+    api_host: "https://config-server.easytier.cn"
 }

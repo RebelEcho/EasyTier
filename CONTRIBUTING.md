@@ -1,55 +1,47 @@
-# EasyTier 贡献指南
+# Contributing to EasyTier
 
-[English Version](CONTRIBUTING.md)
+[中文版](CONTRIBUTING_zh.md)
 
-感谢您对 EasyTier 项目的关注！本文档提供了参与项目贡献的指南和说明。
+Thank you for your interest in contributing to EasyTier! This document provides guidelines and instructions for contributing to the project.
 
-## 目录
+## Table of Contents
 
-- [EasyTier 贡献指南](#easytier-贡献指南)
-  - [目录](#目录)
-  - [开发环境配置](#开发环境配置)
-    - [前置要求](#前置要求)
-      - [必需工具](#必需工具)
-      - [平台特定依赖](#平台特定依赖)
-    - [安装步骤](#安装步骤)
-  - [项目结构](#项目结构)
-  - [构建指南](#构建指南)
-    - [构建核心组件](#构建核心组件)
-    - [构建桌面应用](#构建桌面应用)
-    - [构建移动应用](#构建移动应用)
-    - [构建注意事项](#构建注意事项)
-  - [开发工作流](#开发工作流)
-  - [测试指南](#测试指南)
-    - [运行测试](#运行测试)
-    - [测试要求](#测试要求)
-  - [Pull Request 规范](#pull-request-规范)
-  - [其他资源](#其他资源)
-  - [需要帮助？](#需要帮助)
+- [Development Environment Setup](#development-environment-setup)
+  - [Prerequisites](#prerequisites)
+  - [Installation Steps](#installation-steps)
+- [Project Structure](#project-structure)
+- [Build Guide](#build-guide)
+  - [Building Core](#building-core)
+  - [Building GUI](#building-gui)
+  - [Building Mobile](#building-mobile)
+- [Development Workflow](#development-workflow)
+- [Testing Guidelines](#testing-guidelines)
+- [Pull Request Guidelines](#pull-request-guidelines)
+- [Additional Resources](#additional-resources)
 
-## 开发环境配置
+## Development Environment Setup
 
-### 前置要求
+### Prerequisites
 
-#### 必需工具
-- Node.js v21 或更高版本
-- pnpm v9 或更高版本
-- Rust 工具链（版本 1.89）
-- LLVM 和 Clang
-- Protoc（Protocol Buffers 编译器）
+#### Required Tools
+- Node.js v21 or higher
+- pnpm v9 or higher
+- Rust toolchain (version 1.95)
+- LLVM and Clang
+- Protoc (Protocol Buffers compiler)
 
-#### 平台特定依赖
+#### Platform-Specific Dependencies
 
 **Linux (Ubuntu/Debian)**
 ```bash
-# 核心构建依赖
+# Core build dependencies
 sudo apt-get update && sudo apt-get install -y \
     musl-tools \
     llvm \
     clang \
     protobuf-compiler
 
-# GUI 构建依赖
+# GUI build dependencies
 sudo apt install -y \
     libwebkit2gtk-4.1-dev \
     build-essential \
@@ -63,55 +55,55 @@ sudo apt install -y \
     libappindicator3-dev \
     patchelf
 
-# 测试依赖
+# Testing dependencies
 sudo apt install -y bridge-utils
 ```
 
-**交叉编译依赖**
-- musl-cross 工具链（用于 MIPS 和其他架构）
-- 可能需要额外配置（详见 `.github/workflows/` 目录）
+**For Cross-Compilation**
+- musl-cross toolchain (for MIPS and other architectures)
+- Additional setup may be required (see `.github/workflows/` for details)
 
-**Android 开发依赖**
+**For Android Development**
 - Java 20
-- Android SDK（Build Tools 34.0.0）
-- Android NDK（26.0.10792818）
+- Android SDK (Build Tools 34.0.0)
+- Android NDK (26.0.10792818)
 
-### 安装步骤
+### Installation Steps
 
-1. 克隆仓库：
+1. Clone the repository:
    ```bash
    git clone https://github.com/EasyTier/EasyTier.git
    cd EasyTier
    ```
 
-2. 安装依赖：
+2. Install dependencies:
    ```bash
-   # 安装 Rust 工具链
-   rustup install 1.89
-   rustup default 1.89
+   # Install Rust toolchain
+   rustup install 1.95
+   rustup default 1.95
 
-   # 安装项目依赖
+   # Install project dependencies
    pnpm -r install
    ```
 
-## 项目结构
+## Project Structure
 
 ```
-easytier/          # 核心功能和库
-easytier-web/      # Web 仪表盘和前端
-easytier-gui/      # 桌面 GUI 应用
-.github/workflows/ # CI/CD 配置文件
+easytier/          # Core functionality and libraries
+easytier-web/      # Web dashboard and frontend
+easytier-gui/      # Desktop GUI application
+.github/workflows/ # CI/CD configuration files
 ```
 
-## 构建指南
+## Build Guide
 
-### 构建核心组件
+### Building Core
 
 ```bash
-# 标准构建
+# Standard build
 cargo build --release
 
-# 特定平台构建
+# Platform-specific builds
 cargo build --release --target x86_64-unknown-linux-musl     # Linux x86_64
 cargo build --release --target aarch64-unknown-linux-musl    # Linux ARM64
 cargo build --release --target x86_64-apple-darwin           # macOS x86_64
@@ -119,15 +111,26 @@ cargo build --release --target aarch64-apple-darwin          # macOS M1/M2
 cargo build --release --target x86_64-pc-windows-msvc        # Windows x86_64
 ```
 
-构建产物位置：`target/[target-triple]/release/`
+Build artifacts: `target/[target-triple]/release/`
 
-### 构建桌面应用
+### Building the WASI core
 
 ```bash
-# 1. 构建前端
+script/build-wasi-core.sh
+```
+
+This builds the `easytier-core` Go-host profile for `wasm32-wasip1`, then
+optimizes it with the pinned official Binaryen release. Binaryen is downloaded
+once into `target/binaryen/` and verified by SHA-256; set `WASM_OPT` to use an
+existing matching binary.
+
+### Building GUI
+
+```bash
+# 1. Build frontend
 pnpm -r build
 
-# 2. 构建 GUI 应用
+# 2. Build GUI application
 cd easytier-gui
 
 # Linux
@@ -141,93 +144,93 @@ pnpm tauri build --target aarch64-apple-darwin     # Apple Silicon
 pnpm tauri build --target x86_64-pc-windows-msvc   # x64
 ```
 
-构建产物位置：`easytier-gui/src-tauri/target/release/bundle/`
+Build artifacts: `easytier-gui/src-tauri/target/release/bundle/`
 
-### 构建移动应用
+### Building Mobile
 
 ```bash
-# 1. 安装 Android 目标平台
+# 1. Install Android targets
 rustup target add aarch64-linux-android
 rustup target add armv7-linux-androideabi
 rustup target add i686-linux-android
 rustup target add x86_64-linux-android
 
-# 2. 构建 Android 应用
+# 2. Build Android application
 cd easytier-gui
 pnpm tauri android build
 ```
 
-构建产物位置：`easytier-gui/src-tauri/gen/android/app/build/outputs/apk/universal/release/`
+Build artifacts: `easytier-gui/src-tauri/gen/android/app/build/outputs/apk/universal/release/`
 
-### 构建注意事项
+### Build Notes
 
-1. ARM/MIPS 的交叉编译需要额外配置
-2. Windows 构建需要正确的 DLL 文件
-3. 详细构建配置请参考 `.github/workflows/` 目录
+1. Cross-compilation for ARM/MIPS requires additional setup
+2. Windows builds need correct DLL files
+3. Check `.github/workflows/` for detailed build configurations
 
-## 开发工作流
+## Development Workflow
 
-1. 从 `develop` 分支创建特性分支：
+1. Create a feature branch from `develop`:
    ```bash
    git checkout develop
    git checkout -b feature/your-feature-name
    ```
 
-2. 按照代码规范进行修改
+2. Make your changes following our coding standards
 
-3. 编写或更新测试
+3. Write or update tests as needed
 
-4. 使用规范的提交信息：
+4. Use conventional commit messages:
    ```
-   feat: 添加新功能
-   fix: 修复问题
-   docs: 更新文档
-   test: 添加测试
-   chore: 更新依赖
+   feat: add new feature
+   fix: resolve bug
+   docs: update documentation
+   test: add tests
+   chore: update dependencies
    ```
 
-5. 提交 Pull Request 到 `develop` 分支
+5. Submit a pull request to `develop`
 
-## 测试指南
+## Testing Guidelines
 
-### 运行测试
+### Running Tests
 
 ```bash
-# 配置系统（Linux）
+# Configure system (Linux)
 sudo modprobe br_netfilter
 sudo sysctl net.bridge.bridge-nf-call-iptables=0
 sudo sysctl net.bridge.bridge-nf-call-ip6tables=0
 
-# 运行测试
+# Run tests
 cargo test --no-default-features --features=full --verbose
 ```
 
-### 测试要求
+### Test Requirements
 
-- 为新功能编写测试
-- 维护现有测试覆盖率
-- 测试应该是独立且可重复的
-- 包含单元测试和集成测试
+- Write tests for new features
+- Maintain existing test coverage
+- Tests should be isolated and repeatable
+- Include both unit and integration tests
 
-## Pull Request 规范
+## Pull Request Guidelines
 
-1. 目标分支为 `develop`
-2. 确保所有测试通过
-3. 包含清晰的描述和目的
-4. 关联相关的 issues
-5. 保持变更的原子性和聚焦性
-6. 及时更新相关文档
+1. Target the `develop` branch
+2. Ensure all tests pass
+3. Include clear description and purpose
+4. Reference related issues
+5. Keep changes focused and atomic
+6. Update documentation as needed
 
-## 其他资源
+## Additional Resources
 
-- [问题追踪](https://github.com/EasyTier/EasyTier/issues)
-- [项目文档](https://github.com/EasyTier/EasyTier/wiki)
+- [Issue Tracker](https://github.com/EasyTier/EasyTier/issues)
+- [Project Documentation](https://github.com/EasyTier/EasyTier/wiki)
 
-## 需要帮助？
+## Questions or Need Help?
 
-欢迎：
-- 提出问题
-- 参与社区讨论
-- 联系维护者
+Feel free to:
+- Open an issue for questions
+- Join our community discussions
+- Reach out to maintainers
 
-感谢您为 EasyTier 做出贡献！ 
+Thank you for contributing to EasyTier! 

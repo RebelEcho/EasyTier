@@ -1,11 +1,16 @@
 import { type } from '@tauri-apps/plugin-os';
+import { androidPreferences, saveAndroidPreferences } from './android_management';
 
 export interface WebClientConfig {
     config_server_url?: string
 }
 
-interface NormalMode extends WebClientConfig {
+export interface NormalMode extends WebClientConfig {
     mode: 'normal'
+    // if not provided will use ring tunnel rpc server
+    rpc_portal?: string
+    enable_rpc_port_listen?: boolean
+    rpc_listen_port?: number
 }
 
 export interface ServiceMode extends WebClientConfig {
@@ -14,6 +19,7 @@ export interface ServiceMode extends WebClientConfig {
     rpc_portal: string
     file_log_level: 'off' | 'warn' | 'info' | 'debug' | 'trace'
     file_log_dir: string
+    installed_core_version?: string
 }
 
 export interface RemoteMode {
@@ -21,18 +27,20 @@ export interface RemoteMode {
     remote_rpc_address: string
 }
 
-export function saveMode(mode: Mode) {
+export async function saveMode(mode: Mode) {
+    if (type() === 'android') {
+        await saveAndroidPreferences({ profile: mode })
+        return
+    }
     localStorage.setItem('app_mode', JSON.stringify(mode))
 }
 
 
 export function loadMode(): Mode {
+    if (type() === 'android') return androidPreferences().profile
     const modeStr = localStorage.getItem('app_mode')
     if (modeStr) {
         let mode = JSON.parse(modeStr) as Mode
-        if (type() === 'android') {
-            return { ...mode, mode: 'normal' }
-        }
         return mode
     } else {
         return { mode: 'normal' }

@@ -4,11 +4,14 @@ use std::path::PathBuf;
 
 use service_manager::ServiceManager as _;
 
+use crate::common::log;
+
 #[derive(Debug)]
 pub struct ServiceInstallOptions {
     pub program: PathBuf,
     pub args: Vec<OsString>,
     pub work_directory: PathBuf,
+    pub environment: Option<Vec<(String, String)>>,
     pub disable_autostart: bool,
     pub description: Option<String>,
     pub display_name: Option<String>,
@@ -47,9 +50,18 @@ pub struct Service {
 
 impl Service {
     pub fn new(name: String) -> Result<Self, anyhow::Error> {
+        // OHOS reports target_os = "linux", but has neither systemd nor OpenRC.
+        if cfg!(target_env = "ohos") {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "System service management is not supported on HarmonyOS; run easytier-core in the foreground",
+            )
+            .into());
+        }
+
         #[cfg(target_os = "windows")]
         let service_manager = Box::new(self::win_service_manager::WinServiceManager::new()?);
-        #[cfg(target_os = "macos")]
+        #[cfg(all(target_os = "macos", not(feature = "macos-ne")))]
         let service_manager: Box<dyn ServiceManager> =
             Box::new(service_manager::TypedServiceManager::Launchd(
                 service_manager::LaunchdServiceManager::system().with_config(
@@ -63,13 +75,16 @@ impl Service {
                 ),
             ));
 
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "windows",
+            all(target_os = "macos", not(feature = "macos-ne"))
+        )))]
         let service_manager: Box<dyn ServiceManager> =
             Box::new(service_manager::TypedServiceManager::native()?);
 
         let kind = service_manager::ServiceManagerKind::native()?;
 
-        println!("service manager kind: {:?}", kind);
+        log::info!("service manager kind: {:?}", kind);
 
         Ok(Self {
             label: name.parse()?,
@@ -87,7 +102,7 @@ impl Service {
             autostart: !options.disable_autostart,
             username: None,
             working_directory: Some(options.work_directory.clone()),
-            environment: None,
+            environment: options.environment.clone(),
             disable_restart_on_failure: options.disable_restart_on_failure,
         };
 
@@ -95,15 +110,15 @@ impl Service {
             self.service_manager
                 .update(ctx)
                 .map_err(|e| anyhow::anyhow!("failed to update service: {:?}", e))?;
-            println!("Service updated successfully! Service Name: {}", self.label);
+            log::info!("Service updated successfully! Service Name: {}", self.label);
             return Ok(());
         }
 
         self.service_manager
-            .install(ctx.clone())
+            .install(ctx)
             .map_err(|e| anyhow::anyhow!("failed to install service: {:?}", e))?;
 
-        println!(
+        log::info!(
             "Service installed successfully! Service Name: {}",
             self.label
         );
@@ -118,7 +133,7 @@ impl Service {
         let status = self.status()?;
 
         if status == service_manager::ServiceStatus::NotInstalled {
-            return Err(anyhow::anyhow!("Service is not installed"))?;
+            return Err(anyhow::anyhow!("Service is not installed"));
         }
 
         if status == service_manager::ServiceStatus::Running {
@@ -332,11 +347,12 @@ impl Service {
 
 #[cfg(target_os = "windows")]
 mod win_service_manager {
-    use std::{ffi::OsStr, ffi::OsString, io, path::PathBuf};
+    use std::{ffi::OsStr, ffi::OsString, io, path::PathBuf, time::Duration};
     use windows_service::{
         service::{
-            ServiceAccess, ServiceDependency, ServiceErrorControl, ServiceInfo, ServiceStartType,
-            ServiceType,
+            Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceDependency,
+            ServiceErrorControl, ServiceFailureActions, ServiceFailureResetPeriod, ServiceInfo,
+            ServiceStartType, ServiceType,
         },
         service_manager::{ServiceManager, ServiceManagerAccess},
     };
@@ -346,7 +362,7 @@ mod win_service_manager {
         ServiceStopCtx, ServiceUninstallCtx,
     };
 
-    use winreg::{enums::*, RegKey};
+    use winreg::{RegKey, enums::*};
 
     use crate::common::constants::WIN_SERVICE_WORK_DIR_REG_KEY;
 
@@ -436,6 +452,8 @@ mod win_service_manager {
                 set_service_work_directory(&ctx.label.to_qualified_name(), work_dir)?;
             }
 
+            configure_failure_actions(&service, ctx.disable_restart_on_failure)?;
+
             Ok(())
         }
 
@@ -486,10 +504,10 @@ mod win_service_manager {
             {
                 Ok(s) => s,
                 Err(e) => {
-                    if let windows_service::Error::Winapi(ref win_err) = e {
-                        if win_err.raw_os_error() == Some(0x424) {
-                            return Ok(ServiceStatus::NotInstalled);
-                        }
+                    if let windows_service::Error::Winapi(ref win_err) = e
+                        && win_err.raw_os_error() == Some(0x424)
+                    {
+                        return Ok(ServiceStatus::NotInstalled);
                     }
                     return Err(io::Error::other(e));
                 }
@@ -527,6 +545,8 @@ mod win_service_manager {
                 set_service_work_directory(&ctx.label.to_qualified_name(), work_dir)?;
             }
 
+            configure_failure_actions(&service, ctx.disable_restart_on_failure)?;
+
             Ok(())
         }
     }
@@ -536,6 +556,51 @@ mod win_service_manager {
             RegKey::predef(HKEY_LOCAL_MACHINE).create_subkey(WIN_SERVICE_WORK_DIR_REG_KEY)?;
         reg_key
             .set_value::<OsString, _>(service_name, &work_directory.as_os_str().to_os_string())?;
+        Ok(())
+    }
+
+    fn configure_failure_actions(
+        service: &Service,
+        disable_restart_on_failure: bool,
+    ) -> io::Result<()> {
+        // the SCM repeats the last action once the failure count exceeds the
+        // actions array, so Restart actions retry indefinitely.
+        let actions = if disable_restart_on_failure {
+            // empty actions clear previously configured ones
+            Vec::new()
+        } else {
+            vec![
+                ServiceAction {
+                    action_type: ServiceActionType::Restart,
+                    delay: Duration::from_secs(1),
+                },
+                ServiceAction {
+                    action_type: ServiceActionType::Restart,
+                    delay: Duration::from_secs(5),
+                },
+                ServiceAction {
+                    action_type: ServiceActionType::Restart,
+                    delay: Duration::from_secs(10),
+                },
+            ]
+        };
+
+        service
+            .update_failure_actions(ServiceFailureActions {
+                reset_period: ServiceFailureResetPeriod::Never,
+                reboot_msg: None,
+                command: None,
+                actions: Some(actions),
+            })
+            .map_err(io::Error::other)?;
+
+        // by default the SCM only performs failure actions on crashes; our
+        // service reports SERVICE_STOPPED with a non-zero exit code on
+        // failure, which requires this flag to be treated as a failure.
+        service
+            .set_failure_actions_on_non_crash_failures(!disable_restart_on_failure)
+            .map_err(io::Error::other)?;
+
         Ok(())
     }
 }
