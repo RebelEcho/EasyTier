@@ -39,12 +39,13 @@ create table if not exists groups_permissions (
 
 -- # Fixture hydration.
 
--- Insert "user" user. password: "user"
-insert into users (username, password)
-values (
-    'user',
-    '$argon2i$v=19$m=16,t=2,p=1$dHJ5dXZkYmZkYXM$UkrNqWz0BbSVBq4ykLSuJw'
-);
+-- Default "user" account is intentionally NOT seeded (regular accounts must register explicitly).
+-- Keeping the row commented out so this fixture stays in sync with the Rust migrator.
+-- insert into users (username, password)
+-- values (
+--     'user',
+--     '$argon2i$v=19$m=16,t=2,p=1$dHJ5dXZkYmZkYXM$UkrNqWz0BbSVBq4ykLSuJw'
+-- );
 
 -- Insert "admin" user. password: "admin"
 insert into users (username, password)
@@ -71,12 +72,9 @@ values (
     (select id from permissions where name = 'sessions')
 );
 
--- Insert users into groups.
+-- Insert users into groups. (the default "user" row is intentionally omitted)
 insert into users_groups (user_id, group_id)
 values (
-    (select id from users where username = 'user'),
-    (select id from groups where name = 'users')
-), (
     (select id from users where username = 'admin'),
     (select id from groups where name = 'users')
 ), (
