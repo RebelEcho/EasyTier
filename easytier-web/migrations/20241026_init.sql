@@ -39,45 +39,46 @@ create table if not exists groups_permissions (
 
 -- # Fixture hydration.
 
--- Default "user" account is intentionally NOT seeded (regular accounts must register explicitly).
--- Keeping the row commented out so this fixture stays in sync with the Rust migrator.
+-- No seed data is inserted on purpose, in sync with the Rust migrator:
+-- no default account ("user"/"admin"), no default group ("users"/"superusers"),
+-- no default permission ("sessions"/"devices") and no group-permission or
+-- user-group binding. Accounts must be registered through /auth/register,
+-- and the "users" group is created lazily on first registration.
+--
+-- -- Insert "user" account. password: "user"
 -- insert into users (username, password)
 -- values (
 --     'user',
 --     '$argon2i$v=19$m=16,t=2,p=1$dHJ5dXZkYmZkYXM$UkrNqWz0BbSVBq4ykLSuJw'
 -- );
-
--- Insert "admin" user. password: "admin"
-insert into users (username, password)
-values (
-    'admin',
-    '$argon2i$v=19$m=16,t=2,p=1$Ymd1Y2FlcnQ$x0q4oZinW9S1ZB9BcaHEpQ'
-);
-
--- Insert "users" and "superusers" groups.
-insert into groups (name) values ('users');
-insert into groups (name) values ('superusers');
-
--- Insert individual permissions.
-insert into permissions (name) values ('sessions');
-insert into permissions (name) values ('devices');
-
--- Insert group permissions.
-insert into groups_permissions (group_id, permission_id)
-values (
-    (select id from groups where name = 'users'),
-    (select id from permissions where name = 'devices')
-), (
-    (select id from groups where name = 'superusers'),
-    (select id from permissions where name = 'sessions')
-);
-
--- Insert users into groups. (the default "user" row is intentionally omitted)
-insert into users_groups (user_id, group_id)
-values (
-    (select id from users where username = 'admin'),
-    (select id from groups where name = 'users')
-), (
-    (select id from users where username = 'admin'),
-    (select id from groups where name = 'superusers')
-);
+--
+-- -- Insert "admin" account. password: "admin"
+-- insert into users (username, password)
+-- values (
+--     'admin',
+--     '$argon2i$v=19$m=16,t=2,p=1$Ymd1Y2FlcnQ$x0q4oZinW9S1ZB9BcaHEpQ'
+-- );
+--
+-- insert into groups (name) values ('users');
+-- insert into groups (name) values ('superusers');
+--
+-- insert into permissions (name) values ('sessions');
+-- insert into permissions (name) values ('devices');
+--
+-- insert into groups_permissions (group_id, permission_id)
+-- values (
+--     (select id from groups where name = 'users'),
+--     (select id from permissions where name = 'devices')
+-- ), (
+--     (select id from groups where name = 'superusers'),
+--     (select id from permissions where name = 'sessions')
+-- );
+--
+-- insert into users_groups (user_id, group_id)
+-- values (
+--     (select id from users where username = 'admin'),
+--     (select id from groups where name = 'users')
+-- ), (
+--     (select id from users where username = 'admin'),
+--     (select id from groups where name = 'superusers')
+-- );

@@ -314,11 +314,30 @@ impl Db {
             .await?
             .ok_or_else(|| DbErr::Custom("Failed to find newly created user".to_string()))?;
 
-        let users_group = groups::Entity::find()
+        let users_group = match groups::Entity::find()
             .filter(groups::Column::Name.eq("users"))
             .one(&txn)
             .await?
-            .ok_or_else(|| DbErr::Custom("Users group not found".to_string()))?;
+        {
+            Some(group) => group,
+            // No seed data exists in the database, so the "users" group is created
+            // lazily on the first registration instead of being inserted by migrations.
+            None => {
+                let group_insert = groups::Entity::insert(groups::ActiveModel {
+                    name: Set("users".to_string()),
+                    ..Default::default()
+                })
+                .exec(&txn)
+                .await?;
+
+                groups::Entity::find_by_id(group_insert.last_insert_id)
+                    .one(&txn)
+                    .await?
+                    .ok_or_else(|| {
+                        DbErr::Custom("Failed to create users group".to_string())
+                    })?
+            }
+        };
 
         let ug_active = users_groups::ActiveModel {
             user_id: Set(new_user.id),

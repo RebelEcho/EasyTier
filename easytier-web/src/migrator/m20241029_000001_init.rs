@@ -225,91 +225,11 @@ impl MigrationTrait for Migration {
             .await?;
 
         // prepare data
-        // NOTE: the default "user" (user/user) account is intentionally NOT created.
-        // Only the admin account below is seeded; regular accounts must be registered explicitly.
-        let admin = Query::insert()
-            .into_table(Users::Table)
-            .columns(vec![Users::Username, Users::Password])
-            .values_panic(vec![
-                "admin".into(),
-                "$argon2i$v=19$m=16,t=2,p=1$bW5idXl0cmY$61n+JxL4r3dwLPAEDlDdtg".into(), // admin (md5summed)
-            ])
-            .to_owned();
-        manager.exec_stmt(admin).await?;
-
-        let users = Query::insert()
-            .into_table(Groups::Table)
-            .columns(vec![Groups::Name])
-            .values_panic(vec!["users".into()])
-            .to_owned();
-        manager.exec_stmt(users).await?;
-
-        let admins = Query::insert()
-            .into_table(Groups::Table)
-            .columns(vec![Groups::Name])
-            .values_panic(vec!["admins".into()])
-            .to_owned();
-        manager.exec_stmt(admins).await?;
-
-        let sessions = Query::insert()
-            .into_table(Permissions::Table)
-            .columns(vec![Permissions::Name])
-            .values_panic(vec!["sessions".into()])
-            .to_owned();
-        manager.exec_stmt(sessions).await?;
-
-        let devices = Query::insert()
-            .into_table(Permissions::Table)
-            .columns(vec![Permissions::Name])
-            .values_panic(vec!["devices".into()])
-            .to_owned();
-        manager.exec_stmt(devices).await?;
-
-        let users_devices = Query::insert()
-            .into_table(GroupsPermissions::Table)
-            .columns(vec![
-                GroupsPermissions::GroupId,
-                GroupsPermissions::PermissionId,
-            ])
-            .select_from(
-                Query::select()
-                    .column((Groups::Table, Groups::Id))
-                    .column((Permissions::Table, Permissions::Id))
-                    .from(Groups::Table)
-                    .full_outer_join(Permissions::Table, all![])
-                    .cond_where(any![
-                        // users have devices permission
-                        Expr::col((Groups::Table, Groups::Name))
-                            .eq("users")
-                            .and(Expr::col((Permissions::Table, Permissions::Name)).eq("devices")),
-                        // admins have all permissions
-                        Expr::col((Groups::Table, Groups::Name)).eq("admins"),
-                    ])
-                    .to_owned(),
-            )
-            .unwrap()
-            .to_owned();
-        manager.exec_stmt(users_devices).await?;
-
-        let add_admin_to_admins = Query::insert()
-            .into_table(UsersGroups::Table)
-            .columns(vec![UsersGroups::UserId, UsersGroups::GroupId])
-            .select_from(
-                Query::select()
-                    .column((Users::Table, Users::Id))
-                    .column((Groups::Table, Groups::Id))
-                    .from(Users::Table)
-                    .full_outer_join(Groups::Table, all![])
-                    .cond_where(
-                        Expr::col(Users::Username)
-                            .eq("admin")
-                            .and(Expr::col(Groups::Name).eq("admins")),
-                    )
-                    .to_owned(),
-            )
-            .unwrap()
-            .to_owned();
-        manager.exec_stmt(add_admin_to_admins).await?;
+        // NOTE: no seed data is inserted on purpose.
+        // There is no default account (neither "user" nor "admin"), no default group
+        // ("users"/"admins") and no default permission ("sessions"/"devices").
+        // Every account must be registered explicitly through /auth/register,
+        // and the "users" group is created lazily on first registration.
 
         Ok(())
     }
